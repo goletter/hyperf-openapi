@@ -104,6 +104,7 @@ $apiDispatcher = is_file(__DIR__ . '/api_dispatcher.php') ? require __DIR__ . '/
 | `store` / `create` | 同上 | POST |
 | `update` | `/{prefix}/{resource}/{id}` | PUT |
 | 其它 | `/{prefix}/{resource}/{action}` | GET；有 FormRequest → POST |
+| 任意 | 同上规则 | 注释 `@method GET`（等）优先覆盖 |
 
 资源名默认：`AccountDemandController` → `account_demands`（`snake_plural`）。
 
@@ -112,7 +113,7 @@ $apiDispatcher = is_file(__DIR__ . '/api_dispatcher.php') ? require __DIR__ . '/
 | 来源 | 用途 |
 |------|------|
 | Controller 类注释 | Tag 名（如「需求管理」）、模块说明 |
-| 方法注释 | `summary`；`@param XxxRequest` / `@return` |
+| 方法注释 | `summary`；`@method GET/POST/...`；`@param XxxRequest` / `@return` |
 | `Request::rules()` + `attributes()` | **请求参数 / requestBody 唯一来源**（不再用数据库/migration 补全） |
 | 方法里 `XxxResource::class` | 响应 `data` 结构 |
 | Resource `toArray()` 强转 | 响应字段类型（`(int)`→integer 等）；嵌套 `[...]` → object |

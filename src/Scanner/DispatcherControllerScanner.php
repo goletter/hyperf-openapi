@@ -358,6 +358,7 @@ final class DispatcherControllerScanner
      *   is_collection: bool,
      *   summary: string,
      *   description: string,
+     *   http_method: ?string,
      *   body: string
      * }>
      */
@@ -396,6 +397,7 @@ final class DispatcherControllerScanner
                 'is_collection' => $isCollection,
                 'summary' => $this->ensureUtf8($doc['summary']),
                 'description' => $this->ensureUtf8($doc['description']),
+                'http_method' => $doc['http_method'],
                 'body' => $body,
             ];
         }
@@ -438,15 +440,16 @@ final class DispatcherControllerScanner
     }
 
     /**
-     * @return array{summary: string, description: string, request: ?string, resource: ?string, return: string}
+     * @return array{summary: string, description: string, request: ?string, resource: ?string, return: string, http_method: ?string}
      */
     private function parseMethodDoc(string $docRaw): array
     {
+        $empty = ['summary' => '', 'description' => '', 'request' => null, 'resource' => null, 'return' => '', 'http_method' => null];
         if ($docRaw === '' || ! str_contains($docRaw, '/**')) {
-            return ['summary' => '', 'description' => '', 'request' => null, 'resource' => null, 'return' => ''];
+            return $empty;
         }
         if (! preg_match('#/\*\*(.*?)\*/#s', $docRaw, $m)) {
-            return ['summary' => '', 'description' => '', 'request' => null, 'resource' => null, 'return' => ''];
+            return $empty;
         }
 
         $lines = $this->docLines($m[1]);
@@ -455,6 +458,7 @@ final class DispatcherControllerScanner
         $request = null;
         $resource = null;
         $return = '';
+        $httpMethod = null;
 
         foreach ($lines as $line) {
             if (preg_match('/^@(?:desc|description|summary)\s+(.+)$/iu', $line, $sm)) {
@@ -462,6 +466,14 @@ final class DispatcherControllerScanner
                     $summary = trim($sm[1]);
                 } else {
                     $desc[] = trim($sm[1]);
+                }
+                continue;
+            }
+            // @method GET | @method POST 等，优先于自动推断
+            if (preg_match('/^@method\s+([A-Za-z]+)\b/i', $line, $hm)) {
+                $candidate = strtolower($hm[1]);
+                if (in_array($candidate, ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'], true)) {
+                    $httpMethod = $candidate;
                 }
                 continue;
             }
@@ -495,6 +507,7 @@ final class DispatcherControllerScanner
             'request' => $request,
             'resource' => $resource,
             'return' => $return,
+            'http_method' => $httpMethod,
         ];
     }
 
@@ -626,6 +639,9 @@ final class DispatcherControllerScanner
         $formRequestShort = $methodInfo['form_request'] !== null ? (string) $methodInfo['form_request'] : null;
         $summary = (string) $methodInfo['summary'];
         $methodDesc = (string) $methodInfo['description'];
+        $httpOverride = isset($methodInfo['http_method']) && is_string($methodInfo['http_method'])
+            ? strtolower($methodInfo['http_method'])
+            : '';
         $version = $meta['version'];
         $class = $meta['class'];
 
@@ -648,6 +664,11 @@ final class DispatcherControllerScanner
             } elseif (str_starts_with($name, 'delete') || str_starts_with($name, 'destroy') || str_starts_with($name, 'remove')) {
                 $http = 'delete';
             }
+        }
+
+        // 注释 @method GET/POST/... 优先于 REST / FormRequest 推断
+        if ($httpOverride !== '' && in_array($httpOverride, ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'], true)) {
+            $http = $httpOverride;
         }
 
         // 公共 header 由 OpenApiGenerator 按 common_headers（shared + groups[gateway_folder]）以 $ref 注入
