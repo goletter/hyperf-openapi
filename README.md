@@ -115,8 +115,8 @@ $apiDispatcher = is_file(__DIR__ . '/api_dispatcher.php') ? require __DIR__ . '/
 | 方法注释 | `summary`；`@param XxxRequest` / `@return` |
 | `Request::rules()` + `attributes()` | **请求参数 / requestBody 唯一来源**（不再用数据库/migration 补全） |
 | 方法里 `XxxResource::class` | 响应 `data` 结构 |
-| Resource `toArray()` 强转 | 响应字段类型（`(int)`→integer 等） |
-| Resource `descriptions()` | 响应字段中文说明（对齐 Request attributes） |
+| Resource `toArray()` 强转 | 响应字段类型（`(int)`→integer 等）；嵌套 `[...]` → object |
+| Resource `descriptions()` | 响应字段中文说明；支持嵌套 `'extra'=>['a'=>'说明']` |
 | Resource 空时回落同名 Model `$fillable`/`$casts` | 响应字段 |
 | 无 FormRequest 的列表 | 回落 `Model/Filters/{Resource}Filter` 作 query；有 FormRequest 则只用 Request |
 | 统一信封 | `success/status/code/message/data`；列表默认顶层 `total`（对齐 `ResponseFormatMiddleware`） |

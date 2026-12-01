@@ -322,19 +322,53 @@ final class SchemaInferrer
     }
 
     /**
-     * 合并 Resource::descriptions() 到字段 schema（对齐 Request::attributes()）。
+     * 合并 Resource::descriptions() 到字段 schema（支持嵌套 object，对齐 Request::attributes()）。
      *
      * @param array<string, array<string, mixed>> $properties
      * @return array<string, array<string, mixed>>
      */
     private function applyResourceDescriptions(string $code, array $properties): array
     {
-        $descriptions = $this->parseStringArrayMethod($code, 'descriptions');
+        $descriptions = $this->parseNestedDescriptions($code);
         if ($descriptions === []) {
             return $properties;
         }
 
+        return $this->mergeDescriptionsIntoProperties($properties, $descriptions);
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $properties
+     * @param array<string, mixed> $descriptions string 或嵌套 array
+     * @return array<string, array<string, mixed>>
+     */
+    private function mergeDescriptionsIntoProperties(array $properties, array $descriptions): array
+    {
         foreach ($descriptions as $field => $label) {
+            if (is_array($label)) {
+                if (! isset($properties[$field]) || ! is_array($properties[$field])) {
+                    $properties[$field] = [
+                        'type' => 'object',
+                        'description' => (string) $field,
+                        'properties' => [],
+                    ];
+                }
+                if (($properties[$field]['type'] ?? '') !== 'object') {
+                    $properties[$field]['type'] = 'object';
+                }
+                $childProps = is_array($properties[$field]['properties'] ?? null)
+                    ? $properties[$field]['properties']
+                    : [];
+                // 嵌套 descriptions 里若有 '_self' 可作对象自身说明；否则保持字段名/已有 description
+                if (isset($label['_self']) && is_string($label['_self']) && $label['_self'] !== '') {
+                    $properties[$field]['description'] = $label['_self'];
+                    $properties[$field]['title'] = $label['_self'];
+                    unset($label['_self']);
+                }
+                $properties[$field]['properties'] = $this->mergeDescriptionsIntoProperties($childProps, $label);
+                continue;
+            }
+
             if (! is_string($label) || $label === '') {
                 continue;
             }
@@ -346,6 +380,57 @@ final class SchemaInferrer
         }
 
         return $properties;
+    }
+
+    /**
+     * 解析 descriptions()：支持 'a'=>'中文' 与 'extra'=>['b'=>'中文'] 嵌套。
+     *
+     * @return array<string, mixed>
+     */
+    private function parseNestedDescriptions(string $code): array
+    {
+        if (! preg_match(
+            '/function\s+descriptions\s*\([^)]*\)\s*(?::\s*[\\\\\w|]+\s*)?\{.*?return\s*\[(.*?)\];/s',
+            $code,
+            $m
+        )) {
+            return [];
+        }
+
+        return $this->parseNestedStringMapBody($m[1]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parseNestedStringMapBody(string $body): array
+    {
+        $result = [];
+        $offset = 0;
+        $len = strlen($body);
+        while ($offset < $len) {
+            if (! preg_match('/\G[\s,]*[\'"]([A-Za-z0-9_.*]+)[\'"]\s*=>\s*/A', $body, $m, 0, $offset)) {
+                break;
+            }
+            $field = $m[1];
+            $offset += strlen($m[0]);
+
+            if ($offset < $len && $body[$offset] === '[') {
+                [$inner, $offset] = $this->extractBalanced($body, $offset, '[', ']');
+                $result[$field] = $this->parseNestedStringMapBody($inner);
+                continue;
+            }
+
+            if (preg_match('/\G[\'"]([^\'"]*)[\'"]/A', $body, $sm, 0, $offset)) {
+                $result[$field] = $sm[1];
+                $offset += strlen($sm[0]);
+                continue;
+            }
+
+            $offset = $this->skipPhpExpression($body, $offset);
+        }
+
+        return $result;
     }
 
     /**
@@ -744,6 +829,8 @@ final class SchemaInferrer
 
 
     /**
+     * 从 Resource::toArray return 数组推断 schema；支持嵌套关联数组 → object.properties。
+     *
      * @return array<string, array<string, mixed>>
      */
     private function parseToArrayKeys(string $code): array
@@ -755,33 +842,203 @@ final class SchemaInferrer
         if (! preg_match('/return\s*\[(.*)\];/s', $body, $ret)) {
             return [];
         }
+
+        return $this->parseAssocSchemaFromBody($ret[1]);
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function parseAssocSchemaFromBody(string $body): array
+    {
         $properties = [];
-        // 识别 'field' => (int)|(string)|(bool)|(float) ...，无强转时默认 string
-        if (preg_match_all(
-            "/['\"]([A-Za-z0-9_.*]+)['\"]\s*=>\s*(?:\((\w+)\))?/",
-            $ret[1],
-            $matches,
-            PREG_SET_ORDER
-        )) {
-            foreach ($matches as $row) {
-                $field = $row[1];
-                $cast = strtolower($row[2] ?? '');
-                $type = match ($cast) {
-                    'int', 'integer' => 'integer',
-                    'bool', 'boolean' => 'boolean',
-                    'float', 'double', 'real' => 'number',
-                    'array' => 'array',
-                    default => 'string',
-                };
-                $schema = ['type' => $type, 'description' => $field];
-                if ($type === 'array') {
-                    $schema['items'] = ['type' => 'string'];
-                }
-                $properties[$field] = $schema;
+        $offset = 0;
+        $len = strlen($body);
+        while ($offset < $len) {
+            if (! preg_match('/\G[\s,]*[\'"]([A-Za-z0-9_.*]+)[\'"]\s*=>\s*/A', $body, $m, 0, $offset)) {
+                break;
             }
+            $field = $m[1];
+            $offset += strlen($m[0]);
+
+            // (int)|(string)|...
+            if (preg_match('/\G\((\w+)\)\s*/A', $body, $cm, 0, $offset)) {
+                $cast = strtolower($cm[1]);
+                $offset += strlen($cm[0]);
+                $offset = $this->skipPhpExpression($body, $offset);
+                $properties[$field] = $this->castToSchema($cast, $field);
+                continue;
+            }
+
+            // 嵌套 [ ... ] → object
+            if ($offset < $len && $body[$offset] === '[') {
+                [$inner, $offset] = $this->extractBalanced($body, $offset, '[', ']');
+                $nested = $this->parseAssocSchemaFromBody($inner);
+                $properties[$field] = [
+                    'type' => 'object',
+                    'description' => $field,
+                    'properties' => $nested,
+                ];
+                continue;
+            }
+
+            // array([ ... ]) 历史误写：按 array<object> 处理
+            if (preg_match('/\Garray\s*\(\s*/A', $body, $am, 0, $offset)) {
+                $offset += strlen($am[0]);
+                if ($offset < $len && $body[$offset] === '[') {
+                    [$inner, $offset] = $this->extractBalanced($body, $offset, '[', ']');
+                    if (preg_match('/\G\s*\)/A', $body, $rm, 0, $offset)) {
+                        $offset += strlen($rm[0]);
+                    }
+                    $nested = $this->parseAssocSchemaFromBody($inner);
+                    $properties[$field] = [
+                        'type' => 'array',
+                        'description' => $field,
+                        'items' => [
+                            'type' => 'object',
+                            'properties' => $nested,
+                        ],
+                    ];
+                    continue;
+                }
+                $offset = $this->skipPhpExpression($body, $offset);
+                $properties[$field] = ['type' => 'array', 'description' => $field, 'items' => ['type' => 'string']];
+                continue;
+            }
+
+            $offset = $this->skipPhpExpression($body, $offset);
+            $properties[$field] = ['type' => 'string', 'description' => $field];
         }
 
         return $properties;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function castToSchema(string $cast, string $field): array
+    {
+        $type = match ($cast) {
+            'int', 'integer' => 'integer',
+            'bool', 'boolean' => 'boolean',
+            'float', 'double', 'real' => 'number',
+            'array' => 'array',
+            default => 'string',
+        };
+        $schema = ['type' => $type, 'description' => $field];
+        if ($type === 'array') {
+            $schema['items'] = ['type' => 'string'];
+        }
+
+        return $schema;
+    }
+
+    /**
+     * @return array{0: string, 1: int} [innerContent, offsetAfterClosing]
+     */
+    private function extractBalanced(string $body, int $offset, string $open, string $close): array
+    {
+        $len = strlen($body);
+        if ($offset >= $len || $body[$offset] !== $open) {
+            return ['', $offset];
+        }
+        $depth = 0;
+        $inStr = null;
+        $escape = false;
+        $start = $offset + 1;
+        for ($i = $offset; $i < $len; ++$i) {
+            $ch = $body[$i];
+            if ($inStr !== null) {
+                if ($escape) {
+                    $escape = false;
+                    continue;
+                }
+                if ($ch === '\\') {
+                    $escape = true;
+                    continue;
+                }
+                if ($ch === $inStr) {
+                    $inStr = null;
+                }
+                continue;
+            }
+            if ($ch === "'" || $ch === '"') {
+                $inStr = $ch;
+                continue;
+            }
+            if ($ch === $open) {
+                ++$depth;
+                continue;
+            }
+            if ($ch === $close) {
+                --$depth;
+                if ($depth === 0) {
+                    return [substr($body, $start, $i - $start), $i + 1];
+                }
+            }
+        }
+
+        return [substr($body, $start), $len];
+    }
+
+    /**
+     * 跳过 PHP 表达式直到当前层逗号或结束（深度按 ()[] 计算，忽略字符串内符号）。
+     */
+    private function skipPhpExpression(string $body, int $offset): int
+    {
+        $len = strlen($body);
+        $depthParen = 0;
+        $depthBracket = 0;
+        $inStr = null;
+        $escape = false;
+        for ($i = $offset; $i < $len; ++$i) {
+            $ch = $body[$i];
+            if ($inStr !== null) {
+                if ($escape) {
+                    $escape = false;
+                    continue;
+                }
+                if ($ch === '\\') {
+                    $escape = true;
+                    continue;
+                }
+                if ($ch === $inStr) {
+                    $inStr = null;
+                }
+                continue;
+            }
+            if ($ch === "'" || $ch === '"') {
+                $inStr = $ch;
+                continue;
+            }
+            if ($ch === '(') {
+                ++$depthParen;
+                continue;
+            }
+            if ($ch === ')') {
+                if ($depthParen > 0) {
+                    --$depthParen;
+                }
+                continue;
+            }
+            if ($ch === '[') {
+                ++$depthBracket;
+                continue;
+            }
+            if ($ch === ']') {
+                if ($depthBracket > 0) {
+                    --$depthBracket;
+                } else {
+                    return $i;
+                }
+                continue;
+            }
+            if ($ch === ',' && $depthParen === 0 && $depthBracket === 0) {
+                return $i;
+            }
+        }
+
+        return $len;
     }
 
     private function guessModelFile(string $resourceClass): ?string
