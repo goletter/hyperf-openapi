@@ -261,7 +261,8 @@ final class SchemaInferrer
     }
 
     /**
-     * Resource → data 对象 schema；优先 toArray，其次 Model，再迁移；并合并 availableIncludes 关联。
+     * Resource → data 对象 schema；优先 toArray，其次 Model，再迁移；
+     * 合并 descriptions() 中文说明与 availableIncludes 关联。
      *
      * @return array{schema: array<string, mixed>, includes: list<string>}
      */
@@ -302,6 +303,8 @@ final class SchemaInferrer
                 $key = Str::snake(str_replace('.', '_', $include));
                 $properties[$key] = $relationSchema;
             }
+
+            $properties = $this->applyResourceDescriptions($code, $properties);
         }
 
         $schema = $properties === []
@@ -316,6 +319,33 @@ final class SchemaInferrer
             'schema' => $schema,
             'includes' => $includes,
         ];
+    }
+
+    /**
+     * 合并 Resource::descriptions() 到字段 schema（对齐 Request::attributes()）。
+     *
+     * @param array<string, array<string, mixed>> $properties
+     * @return array<string, array<string, mixed>>
+     */
+    private function applyResourceDescriptions(string $code, array $properties): array
+    {
+        $descriptions = $this->parseStringArrayMethod($code, 'descriptions');
+        if ($descriptions === []) {
+            return $properties;
+        }
+
+        foreach ($descriptions as $field => $label) {
+            if (! is_string($label) || $label === '') {
+                continue;
+            }
+            if (! isset($properties[$field])) {
+                $properties[$field] = ['type' => 'string'];
+            }
+            $properties[$field]['description'] = $label;
+            $properties[$field]['title'] = $label;
+        }
+
+        return $properties;
     }
 
     /**
@@ -726,9 +756,28 @@ final class SchemaInferrer
             return [];
         }
         $properties = [];
-        if (preg_match_all("/['\"]([A-Za-z0-9_.*]+)['\"]\s*=>/", $ret[1], $keys)) {
-            foreach ($keys[1] as $field) {
-                $properties[$field] = ['type' => 'string', 'description' => $field];
+        // 识别 'field' => (int)|(string)|(bool)|(float) ...，无强转时默认 string
+        if (preg_match_all(
+            "/['\"]([A-Za-z0-9_.*]+)['\"]\s*=>\s*(?:\((\w+)\))?/",
+            $ret[1],
+            $matches,
+            PREG_SET_ORDER
+        )) {
+            foreach ($matches as $row) {
+                $field = $row[1];
+                $cast = strtolower($row[2] ?? '');
+                $type = match ($cast) {
+                    'int', 'integer' => 'integer',
+                    'bool', 'boolean' => 'boolean',
+                    'float', 'double', 'real' => 'number',
+                    'array' => 'array',
+                    default => 'string',
+                };
+                $schema = ['type' => $type, 'description' => $field];
+                if ($type === 'array') {
+                    $schema['items'] = ['type' => 'string'];
+                }
+                $properties[$field] = $schema;
             }
         }
 
@@ -833,6 +882,9 @@ final class SchemaInferrer
         }
         if ($properties === [] && $modelBase !== '') {
             $properties = $this->fromMigration($modelBase);
+        }
+        if ($code !== null && $properties !== []) {
+            $properties = $this->applyResourceDescriptions($code, $properties);
         }
         if ($properties === []) {
             return ['type' => 'object', 'description' => $base];
