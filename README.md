@@ -100,11 +100,10 @@ $apiDispatcher = is_file(__DIR__ . '/api_dispatcher.php') ? require __DIR__ . '/
 
 | 方法 | 路径 | HTTP |
 |------|------|------|
-| `index` | `/{prefix}/{resource}` | GET |
-| `store` / `create` | 同上 | POST |
-| `update` | `/{prefix}/{resource}/{id}` | PUT |
-| 其它 | `/{prefix}/{resource}/{action}` | GET；有 FormRequest → POST |
-| 任意 | 同上规则 | 注释 `@method GET`（等）优先覆盖 |
+| `index` / `store` / `create` | `/{prefix}/{resource}` | **默认 POST** |
+| `show` / `update` 等 | `/{prefix}/{resource}/{id}` | **默认 POST** |
+| 其它 | `/{prefix}/{resource}/{action}` | **默认 POST** |
+| 任意 | 路径规则不变 | 仅注释 `@method GET/PUT/...` 可覆盖 |
 
 资源名默认：`AccountDemandController` → `account_demands`（`snake_plural`）。
 

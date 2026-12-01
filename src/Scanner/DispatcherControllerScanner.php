@@ -645,8 +645,10 @@ final class DispatcherControllerScanner
         $version = $meta['version'];
         $class = $meta['class'];
 
+        // 默认一律 POST；仅注释 @method 可覆盖（不再按 REST 名 / FormRequest / update|delete 前缀推断）
+        $http = 'post';
         if (isset(self::REST_ACTIONS[$name])) {
-            [$http, $needId] = self::REST_ACTIONS[$name];
+            [, $needId] = self::REST_ACTIONS[$name];
             $path = $needId
                 ? sprintf('%s/%s/{id}', $prefix, $resourceSeg)
                 : sprintf('%s/%s', $prefix, $resourceSeg);
@@ -655,18 +657,11 @@ final class DispatcherControllerScanner
             $path = $hasIdParam
                 ? sprintf('%s/%s/{id}/%s', $prefix, $resourceSeg, $action)
                 : sprintf('%s/%s/%s', $prefix, $resourceSeg, $action);
-            $http = $formRequestShort !== null ? 'post' : 'get';
-            if (str_starts_with($name, 'update') || str_starts_with($name, 'edit')) {
-                $http = 'put';
-                if (! $hasIdParam) {
-                    $path = sprintf('%s/%s/{id}/%s', $prefix, $resourceSeg, $action);
-                }
-            } elseif (str_starts_with($name, 'delete') || str_starts_with($name, 'destroy') || str_starts_with($name, 'remove')) {
-                $http = 'delete';
+            if ((str_starts_with($name, 'update') || str_starts_with($name, 'edit')) && ! $hasIdParam) {
+                $path = sprintf('%s/%s/{id}/%s', $prefix, $resourceSeg, $action);
             }
         }
 
-        // 注释 @method GET/POST/... 优先于 REST / FormRequest 推断
         if ($httpOverride !== '' && in_array($httpOverride, ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'], true)) {
             $http = $httpOverride;
         }
