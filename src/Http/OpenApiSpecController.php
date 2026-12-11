@@ -14,8 +14,9 @@ use Throwable;
 /**
  * 按版本暴露 OpenAPI，供 Apifox 导入。
  *
- * - GET /openapi.json           版本索引
- * - GET /openapi/{version}.json 指定版本（如 /openapi/v1.json）
+ * - GET /openapi.json              全量合并规格（Apifox URL）
+ * - GET /openapi/versions.json     版本索引
+ * - GET /openapi/{version}.json    指定版本（如 /openapi/v1.json）
  */
 final class OpenApiSpecController
 {
@@ -25,7 +26,24 @@ final class OpenApiSpecController
     ) {
     }
 
+    /**
+     * 全量 OpenAPI（合并各版本），供 Apifox 数据源 URL.
+     */
     public function index(ResponseInterface $response): PsrResponseInterface
+    {
+        try {
+            $body = $this->resolveCombinedBody();
+        } catch (Throwable $e) {
+            return $response->json(['message' => $e->getMessage()])->withStatus(500);
+        }
+
+        return $this->raw($response, $body, 'application/json');
+    }
+
+    /**
+     * 版本列表索引.
+     */
+    public function versions(ResponseInterface $response): PsrResponseInterface
     {
         try {
             $body = $this->generator->toJsonIndex();
@@ -38,6 +56,13 @@ final class OpenApiSpecController
 
     public function json(ResponseInterface $response, string $version): PsrResponseInterface
     {
+        $version = strtolower($version);
+        if (in_array($version, ['versions', 'index', 'all'], true)) {
+            return $response->json([
+                'message' => '请使用 /openapi.json（全量）或 /openapi/versions.json（版本列表）',
+            ])->withStatus(404);
+        }
+
         return $this->respond($response, $version, 'json', 'application/json');
     }
 
@@ -69,6 +94,28 @@ final class OpenApiSpecController
             ->withBody(new SwooleStream($body));
     }
 
+    private function resolveCombinedBody(): string
+    {
+        $mode = (string) $this->config->get('openapi.route.mode', 'generate');
+        if ($mode === 'file') {
+            $dir = rtrim((string) $this->config->get('openapi.output.dir', BASE_PATH . '/storage/openapi'), '/');
+            $path = $dir . '/openapi.json';
+            if (! is_file($path)) {
+                throw new \RuntimeException(
+                    '全量规格不存在：' . $path . '，请先执行 php bin/hyperf.php openapi:generate'
+                );
+            }
+            $contents = file_get_contents($path);
+            if ($contents === false) {
+                throw new \RuntimeException('无法读取：' . $path);
+            }
+
+            return $contents;
+        }
+
+        return $this->generator->toCombinedJson();
+    }
+
     private function resolveBody(string $version, string $format): string
     {
         $mode = (string) $this->config->get('openapi.route.mode', 'generate');
@@ -86,7 +133,7 @@ final class OpenApiSpecController
             $path = rtrim($dir, '/') . '/' . str_replace('{version}', $version, $pattern);
             if (! is_file($path)) {
                 throw new \RuntimeException(sprintf(
-                    '规格文件不存在：%s，请先执行 php bin/hyperf.php openapi:generate --version=%s',
+                    '规格文件不存在：%s，请先执行 php bin/hyperf.php openapi:generate --api-version=%s',
                     $path,
                     $version
                 ));

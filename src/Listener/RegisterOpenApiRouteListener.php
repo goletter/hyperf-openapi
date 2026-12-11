@@ -14,7 +14,8 @@ use Hyperf\HttpServer\Router\Router;
 /**
  * 注册分版本 OpenAPI 路由。
  *
- * - GET /openapi.json              版本索引
+ * - GET /openapi.json              全量合并规格（Apifox）
+ * - GET /openapi/versions.json     版本索引
  * - GET /openapi/{version}.json    如 /openapi/v1.json
  * - GET /openapi/{version}.yaml
  */
@@ -47,9 +48,14 @@ final class RegisterOpenApiRouteListener implements ListenerInterface
             }
         }
 
-        $indexPath = (string) $this->config->get('openapi.route.index_path', '/openapi.json');
-        if ($indexPath !== '') {
-            Router::get($indexPath, [OpenApiSpecController::class, 'index']);
+        $combinedPath = (string) $this->config->get('openapi.route.index_path', '/openapi.json');
+        if ($combinedPath !== '') {
+            Router::get($combinedPath, [OpenApiSpecController::class, 'index']);
+        }
+
+        $versionsPath = (string) $this->config->get('openapi.route.versions_path', '/openapi/versions.json');
+        if ($versionsPath !== '') {
+            Router::get($versionsPath, [OpenApiSpecController::class, 'versions']);
         }
 
         $jsonTpl = (string) $this->config->get('openapi.route.json_path', '/openapi/{version}.json');

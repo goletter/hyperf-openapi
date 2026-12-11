@@ -95,7 +95,8 @@ class OpenApiGenerateCommand extends HyperfCommand
         $this->line('');
         $this->line('导入 Apifox：');
         $this->line('  目录结构：v1/Api/需求管理、v2/Api/…（x-apifox-folder，模块名=类注释）');
-        $this->line('  推荐一次导入全量：storage/openapi/openapi.json（多版本 path 为 /api/xxx#v1，# 后仅区分版本）');
+        $this->line('  Apifox URL：/openapi.json（全量）或 /openapi/v1.json；版本列表：/openapi/versions.json');
+        $this->line('  文件导入全量：storage/openapi/openapi.json（多版本 path 为 /api/xxx#v1）');
         $this->line('  或按版本：storage/openapi/openapi.v1.json（纯真实 path，无 #）');
         $this->line('  「导入到」选「创建新模块」+ 勾选「导入 Servers 为环境」');
         $envFile = rtrim((string) $config->get('openapi.output.dir', BASE_PATH . '/storage/openapi'), '/') . '/apifox.environments.json';

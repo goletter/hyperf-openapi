@@ -114,7 +114,10 @@ return [
 
     'route' => [
         'enable' => (bool) env('OPENAPI_ROUTE_ENABLE', true),
+        // 全量合并 OpenAPI（Apifox 数据源 URL 用这个）
         'index_path' => '/openapi.json',
+        // 版本列表索引
+        'versions_path' => '/openapi/versions.json',
         'json_path' => '/openapi/{version}.json',
         'yaml_path' => '/openapi/{version}.yaml',
         'mode' => env('OPENAPI_ROUTE_MODE', 'generate'),

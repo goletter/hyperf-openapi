@@ -203,6 +203,30 @@ final class OpenApiGenerator
     }
 
     /**
+     * HTTP / 落盘：全量合并 OpenAPI JSON（供 Apifox URL 导入 /openapi.json）.
+     */
+    public function toCombinedJson(): string
+    {
+        $docs = $this->generateAll();
+        $filtered = [];
+        foreach ($docs as $ver => $doc) {
+            if ($this->countPaths($doc['paths'] ?? null) > 0) {
+                $filtered[(string) $ver] = $doc;
+            }
+        }
+        if ($filtered === []) {
+            throw new RuntimeException('未生成任何版本文档：请确认 Controller 存在于配置的 versions / Vn 目录');
+        }
+
+        $combined = $this->buildCombined($filtered);
+        if ($combined === null) {
+            throw new RuntimeException('合并 OpenAPI 失败：paths 为空');
+        }
+
+        return $this->encodeJson($combined);
+    }
+
+    /**
      * 合并各版本文档 → openapi.json，目录为 {version}/{folder}/{模块}。
      * 真实请求 path 不含版本（/api/account_demands）；多版本同 path+method 时
      * OpenAPI 不能重复 key，故导出为 `/api/account_demands#v1`（# 后为版本锚点，
@@ -211,6 +235,25 @@ final class OpenApiGenerator
      * @param array<string, array<string, mixed>> $docs
      */
     private function writeCombined(array $docs): ?string
+    {
+        $combined = $this->buildCombined($docs);
+        if ($combined === null) {
+            return null;
+        }
+
+        $dir = (string) $this->config->get('openapi.output.dir', BASE_PATH . '/storage/openapi');
+        $path = rtrim($dir, '/') . '/openapi.json';
+        $this->ensureDirectory($path);
+        file_put_contents($path, $this->encodeJson($combined));
+
+        return $path;
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $docs
+     * @return null|array<string, mixed>
+     */
+    private function buildCombined(array $docs): ?array
     {
         if ($docs === []) {
             return null;
@@ -303,12 +346,7 @@ final class OpenApiGenerator
             $combined['security'] = $mergedSecurity;
         }
 
-        $dir = (string) $this->config->get('openapi.output.dir', BASE_PATH . '/storage/openapi');
-        $path = rtrim($dir, '/') . '/openapi.json';
-        $this->ensureDirectory($path);
-        file_put_contents($path, $this->encodeJson($combined));
-
-        return $path;
+        return $combined;
     }
 
     /**
@@ -411,8 +449,9 @@ final class OpenApiGenerator
         return [
             'versions' => $versions,
             'default' => $versions[0] ?? null,
+            'combined' => '/openapi.json',
             'files' => $files,
-            'hint' => 'Apifox 请分别导入各版本 JSON，或使用 /openapi/{version}.json',
+            'hint' => 'Apifox URL 请用 /openapi.json（全量）或 /openapi/{version}.json；版本列表见 /openapi/versions.json',
         ];
     }
 

@@ -28,17 +28,28 @@ storage/openapi/index.json
 
 | URL | 说明 |
 |-----|------|
-| `/openapi.json` | 版本列表索引 |
-| `/openapi/v1.json` | v1 规格（Apifox URL 导入） |
-| `/openapi/v2.json` | v2 |
+| `/openapi.json` | **全量**合并规格（Apifox URL 导入推荐） |
+| `/openapi/versions.json` | 版本列表索引 |
+| `/openapi/v1.json` | 仅 v1 |
+| `/openapi/v2.json` | 仅 v2 |
 | `/openapi/v1.yaml` | YAML |
 
 ## 导入 Apifox
 
-每个版本**单独导入**一次：
+### URL 定时同步（推荐）
+
+1. 数据源格式选 **OpenAPI (Swagger)**（不要选 Apifox）  
+2. URL：`http://127.0.0.1:{port}/openapi.json`  
+3. 运行于本机；Hyperf 需已启动且可访问该端口  
+
+也可按版本：`/openapi/v1.json`。
+
+### 本地文件导入
+
+每个版本**单独导入**一次，或一次导入全量 `storage/openapi/openapi.json`：
 
 1. 项目设置 → 导入数据 → OpenAPI/Swagger  
-2. 选 `storage/openapi/openapi.v1.json`  
+2. 选 `storage/openapi/openapi.json`（全量）或 `openapi.v1.json`  
 3. **「导入到」选「创建新模块」**（导入到旧模块时经常不带前置 URL）  
 4. **勾选「导入 Servers 为环境」**  
 5. 若前置 URL 仍空：环境管理 → `…` → 导入 `storage/openapi/apifox.environments.json`  
