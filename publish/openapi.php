@@ -47,6 +47,12 @@ return [
     /** camel | snake | snake_plural(默认, account_demands) | kebab | kebab_plural */
     'resource_case' => env('OPENAPI_RESOURCE_CASE', 'snake_plural'),
     'operation_security' => (bool) env('OPENAPI_OPERATION_SECURITY', true),
+    /**
+     * 接口说明（description）：
+     * - false（默认）：只用方法注释正文，可自定义；无正文则留空
+     * - true：追加「模块/请求/响应/关联」自动行
+     */
+    'operation_description_meta' => (bool) env('OPENAPI_OPERATION_DESCRIPTION_META', false),
 
     /**
      * 响应信封：

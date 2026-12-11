@@ -104,7 +104,8 @@ final class OpenApiGenerator
         $resourceCase = (string) $this->config->get('openapi.resource_case', 'camel');
         $withSecurity = (bool) $this->config->get('openapi.operation_security', true);
         $envelopeStyle = (string) $this->config->get('openapi.response_envelope', 'formatted');
-        $operations = $this->scanner->scan($gateways, $resourceCase, $withSecurity, $envelopeStyle);
+        $descriptionMeta = (bool) $this->config->get('openapi.operation_description_meta', false);
+        $operations = $this->scanner->scan($gateways, $resourceCase, $withSecurity, $envelopeStyle, $descriptionMeta);
 
         if ($version !== null) {
             $operations = array_values(array_filter(

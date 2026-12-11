@@ -123,7 +123,8 @@ $apiDispatcher = is_file(__DIR__ . '/api_dispatcher.php') ? require __DIR__ . '/
 | 来源 | 用途 |
 |------|------|
 | Controller 类注释 | Tag 名（如「需求管理」）、模块说明 |
-| 方法注释 | `summary`；`@method GET/POST/...`；`@param XxxRequest` / `@return` |
+| 方法注释 | `@desc` → summary；注释正文 → 接口说明（description）；`@method GET/POST/...` |
+| `operation_description_meta` | 默认 `false`；为 `true` 时 description 追加「模块/请求/响应/关联」 |
 | `Request::rules()` + `attributes()` | **请求参数 / requestBody 唯一来源**（不再用数据库/migration 补全） |
 | 方法里 `XxxResource::class` | 响应 `data` 结构 |
 | Resource `toArray()` 强转 | 响应字段类型（`(int)`→integer 等）；嵌套 `[...]` → object |

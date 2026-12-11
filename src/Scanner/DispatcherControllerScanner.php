@@ -65,7 +65,8 @@ final class DispatcherControllerScanner
         array $gateways,
         string $resourceCase = 'snake_plural',
         bool $security = true,
-        string $envelopeStyle = 'formatted'
+        string $envelopeStyle = 'formatted',
+        bool $descriptionMeta = false
     ): array {
         $this->debug = [];
         $operations = [];
@@ -131,7 +132,8 @@ final class DispatcherControllerScanner
                         $meta,
                         $methodInfo,
                         $security,
-                        $envelopeStyle
+                        $envelopeStyle,
+                        $descriptionMeta
                     );
 
                     $key = strtoupper($op['method']) . ' ' . $op['path'] . ' ' . $op['operationId'];
@@ -632,7 +634,8 @@ final class DispatcherControllerScanner
         array $meta,
         array $methodInfo,
         bool $security,
-        string $envelopeStyle = 'formatted'
+        string $envelopeStyle = 'formatted',
+        bool $descriptionMeta = false
     ): array {
         $name = (string) $methodInfo['name'];
         $hasIdParam = (bool) $methodInfo['has_id'];
@@ -789,13 +792,20 @@ final class DispatcherControllerScanner
 
         $responseSchema = $this->schemas->wrapSuccessEnvelope($dataSchema, $isCollection, $envelopeStyle);
 
-        $descriptionParts = array_filter([
-            $methodDesc !== '' ? $methodDesc : null,
-            $classDoc['description'] !== '' ? '模块：' . $classDoc['description'] : null,
-            $formRequestShort ? '请求：' . $formRequestShort : null,
-            $resourceShort ? '响应：' . $resourceShort . ($isCollection ? '（列表）' : '') : null,
-            $resourceIncludes !== [] ? '关联：?include=' . implode(',', $resourceIncludes) : null,
-        ]);
+        // 默认只用方法注释正文（可自定义）；description_meta=true 时追加模块/请求/响应/关联
+        if ($descriptionMeta) {
+            $descriptionParts = array_filter([
+                $methodDesc !== '' ? $methodDesc : null,
+                $classDoc['description'] !== '' ? '模块：' . $classDoc['description'] : null,
+                $formRequestShort ? '请求：' . $formRequestShort : null,
+                $resourceShort ? '响应：' . $resourceShort . ($isCollection ? '（列表）' : '') : null,
+                $resourceIncludes !== [] ? '关联：?include=' . implode(',', $resourceIncludes) : null,
+            ]);
+        } else {
+            $descriptionParts = array_filter([
+                $methodDesc !== '' ? $methodDesc : null,
+            ]);
+        }
 
         return [
             'version' => $version,
