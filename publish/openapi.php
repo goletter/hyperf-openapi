@@ -76,7 +76,7 @@ return [
     // Apifox 前置 URL；需要多环境时再往数组里追加即可
     'servers' => [
         [
-            'url' => env('OPENAPI_SERVER_URL', env('APP_URL', 'http://127.0.0.1:' . env('SERVER_PORT', 8501))),
+            'url' => env('OPENAPI_SERVER_URL', env('APP_URL', 'http://127.0.0.1:' . env('SERVER_PORT', 9501))),
             'description' => env('OPENAPI_SERVER_DESCRIPTION', '开发环境'),
         ],
     ],
@@ -105,9 +105,7 @@ return [
         ],
         'groups' => [
             'Api' => [
-                'X-Tenant-Id' => ['description' => '租户ID', 'required' => false, 'type' => 'integer'],
-                'X-Company-Id' => ['description' => '公司ID', 'required' => false, 'type' => 'integer'],
-                'X-User-Id' => ['description' => '用户ID', 'required' => false, 'type' => 'integer'],
+                // 'X-User-Id' => ['description' => '用户ID', 'required' => false, 'type' => 'integer'],
             ],
             'Admin' => [
                 // Admin 与 Api 不同的头写在这里；不需要的头不要放进 shared
